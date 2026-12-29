@@ -88,7 +88,7 @@ def predict(
             dtype = getattr(torch, trt.nptype(ctx.engine.get_tensor_dtype(name)).__name__)
             io[name] = torch.empty(tuple(ctx.engine.get_tensor_shape(name)), dtype=dtype, device="cuda")
             ctx.set_tensor_address(name, io[name].data_ptr())
-        out_names = [name for name in io if name != "images"]
+        out_names = ("boxes", "scores") if {"boxes", "scores"} <= io.keys() else tuple(n for n in io if n != "images")
 
         def run_model(x: torch.Tensor):
             io["images"].copy_(x.to(io["images"].dtype))
