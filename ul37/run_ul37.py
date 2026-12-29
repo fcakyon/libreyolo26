@@ -60,7 +60,7 @@ def build_init(size: str, weights: Path) -> tuple[Path, Path]:
     """Save the released LibreYOLO26 detector without its class head and return (source, init)."""
     import torch
 
-    source = weight_path(weights, size, "det")
+    source = weight_path(weights, size)
     init = REPO / f"weights/ul37/libreyolo26_{size}_ul37_init.pt"
     if not init.is_file():
         ck = torch.load(source, map_location="cpu", weights_only=True)

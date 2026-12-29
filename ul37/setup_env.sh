@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build this LibreYOLO26 clone's .venv for UL37 and five-task evaluations. Check out the pinned commit first.
+# Build this LibreYOLO26 clone's .venv for UL37. Check out the pinned commit first.
 # Usage: ul37/setup_env.sh (idempotent)
 set -euo pipefail
 cd "$(dirname "$0")/.."

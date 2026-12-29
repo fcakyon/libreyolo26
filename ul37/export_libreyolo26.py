@@ -25,10 +25,10 @@ def main() -> None:
     out, size, weights_root, *image_args = sys.argv[1:]
     out_dir = Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    weights = weight_path(Path(weights_root), size, "det")
+    weights = weight_path(Path(weights_root), size)
     images = [Path(p) for p in image_args]
 
-    model, ck = load_fused_model(weights, wrap=True)
+    model, ck = load_fused_model(weights)
     model = model.eval()
     imgsz = int(ck["imgsz"])
     nc = int(ck.get("nc", 80))

@@ -39,39 +39,24 @@ def repo_sha() -> str:
     return subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip()
 
 
-def weight_path(weights_root: Path, size: str, task: str = "det") -> Path:
+def weight_path(weights_root: Path, size: str) -> Path:
     """Resolve a released LibreYOLO26 checkpoint under either weights/libreyolo26/ or weights/."""
-    suffix = "" if task == "det" else f"-{task}"
-    name = f"LibreYOLO26{size}{suffix}.pt"
+    name = f"LibreYOLO26{size}.pt"
     nested = weights_root / "libreyolo26" / name
     return nested if nested.is_file() else weights_root / name
 
 
-def load_fused_model(weights: Path, *, wrap: bool = False):
-    """Load and fuse one released LibreYOLO26 checkpoint, optionally wrapping for clean export."""
+def load_fused_model(weights: Path):
+    """Load and fuse one released LibreYOLO26 checkpoint wrapped for clean export."""
     import torch
 
     build = add_repo_paths()
     ck = torch.load(weights, map_location="cpu", weights_only=True)
     model = build.load(ck["arch"], ck["model"])
     model.fuse()
-    if wrap:
-        from ly26.core import CleanExportWrapper
+    from ly26.core import CleanExportWrapper
 
-        model = CleanExportWrapper(model, imgsz=int(ck["imgsz"]))
-    return model, ck
-
-
-def eval_det_kwargs(imgsz: int) -> dict:
-    """Return deterministic validation dataset kwargs shared by COCO evaluators."""
-    return {
-        "imgsz": imgsz,
-        "augment": False,
-        "mosaic_prob": 0.0,
-        "mixup_prob": 0.0,
-        "gpu_augment": False,
-        "hwc_output": True,
-    }
+    return CleanExportWrapper(model, imgsz=int(ck["imgsz"])), ck
 
 
 def run_benchmark(benchmark: Path, *args: str, **kwargs) -> subprocess.CompletedProcess:

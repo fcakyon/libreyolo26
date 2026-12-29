@@ -29,7 +29,6 @@ from ul37_common import (
     CONF_THRES,
     MAX_DET,
     add_repo_paths,
-    eval_det_kwargs,
     load_fused_model,
     sha256,
 )
@@ -37,7 +36,6 @@ from ul37_common import (
 add_repo_paths()
 from ly26.core import (
     COCO80_CAT_IDS,
-    CleanExportWrapper,
     COCODetDataset,
     collate_det_batch,
     postprocess,
@@ -59,22 +57,25 @@ def predict(
     output: Path,
     batch: int,
     engine: Path | None = None,
-    *,
-    model=None,
-    ck: dict | None = None,
-    loader: DataLoader | None = None,
 ) -> tuple[list[dict], int, float, str]:
     """Write COCO-format detections and return (records, imgsz, iou_thresh, sha256)."""
-    if ck is None:
-        if engine is None:
-            model, ck = load_fused_model(weights, wrap=True)
-        else:
-            ck = torch.load(weights, map_location="cpu", weights_only=True)
+    if engine is None:
+        model, ck = load_fused_model(weights)
+    else:
+        ck = torch.load(weights, map_location="cpu", weights_only=True)
     imgsz = int(ck["imgsz"])
     iou_thresh = float(ck["nms_iou"])
-    if loader is None:
-        data = COCODetDataset(images, ann_file, **eval_det_kwargs(imgsz))
-        loader = DataLoader(data, batch_size=batch, num_workers=2, pin_memory=True, collate_fn=collate_det_batch)
+    data = COCODetDataset(
+        images,
+        ann_file,
+        imgsz=imgsz,
+        augment=False,
+        mosaic_prob=0.0,
+        mixup_prob=0.0,
+        gpu_augment=False,
+        hwc_output=True,
+    )
+    loader = DataLoader(data, batch_size=batch, num_workers=2, pin_memory=True, collate_fn=collate_det_batch)
 
     if engine is not None:
         import tensorrt as trt
@@ -96,8 +97,6 @@ def predict(
             return tuple(io[name] for name in out_names)
     else:
         digest = sha256(weights)
-        if not isinstance(model, CleanExportWrapper):
-            model = CleanExportWrapper(model, imgsz=imgsz)
         run_model = model.cuda().eval()
 
     records = []
@@ -170,15 +169,12 @@ def run_coco_eval(
     *,
     batch: int = 16,
     engine: Path | None = None,
-    model=None,
-    ck: dict | None = None,
-    loader: DataLoader | None = None,
 ) -> dict:
     """Predict, score, save JSON receipts, and return the summary dict for one checkpoint or engine."""
     output.mkdir(parents=True, exist_ok=True)
     results = output / f"{name}.json"
     detections, imgsz, iou_thresh, full_sha = predict(
-        weights, images, next(iter(anns.values())), results, batch, engine, model=model, ck=ck, loader=loader
+        weights, images, next(iter(anns.values())), results, batch, engine
     )
     pct, frac = score(detections, anns)
     summary = {
