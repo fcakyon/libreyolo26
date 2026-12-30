@@ -12,6 +12,8 @@ import shutil
 import sys
 from pathlib import Path
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ul37_common import (
     CONF_THRES,
@@ -139,6 +141,27 @@ def save_predictions(size: str, checkpoint: Path, val_files: list[str], output: 
     return int(wrapper.nb_classes), len(val_files)
 
 
+def train_data_yaml(data_yaml: Path, output_dir: Path) -> Path:
+    """Return data_yaml, or an RGB copy in output_dir when channels is unsupported multispectral."""
+    from libreyolo.data.utils import _resolve_dataset_path
+    from libreyolo.utils.input_channels import dataset_channels
+
+    cfg = yaml.safe_load(data_yaml.read_text())
+    try:
+        dataset_channels(cfg)
+        return data_yaml
+    except ValueError:
+        channels = cfg.get("channels")
+        if type(channels) is not int or channels <= 3:
+            raise
+    del cfg["channels"]
+    cfg["path"] = str(_resolve_dataset_path(cfg, data_yaml))
+    path = output_dir / "train_data.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False))
+    print(f"{data_yaml}: unsupported channels={channels}, training as RGB via {path}", flush=True)
+    return path
+
+
 def _train_dataset(
     args: argparse.Namespace,
     run_dir: Path,
@@ -177,7 +200,7 @@ def _train_dataset(
         assert loaded_count == len(after) - len(before), (loaded_count, len(after), len(before))
         assert all(torch.equal(v, after[k]) for k, v in before.items()), "head.cls_preds overwritten"
     model.train(
-        data=str(data_yaml),
+        data=str(train_data_yaml(data_yaml, output_dir)),
         epochs=args.epochs,
         batch=BATCH,
         imgsz=IMGSZ,
